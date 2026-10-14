@@ -9,15 +9,14 @@ export type ProvinceCode =
   | '61' | '62' | '63' | '64' | '65';
 
 export interface Decision {
-  /** fanout_pending: the decision is saved, recipients are still being queued (the backend sweep resumes it). */
-  notifications?: { state: 'fanout_pending' | 'outbox_saved' | 'no_recipients'; recipients: number; jobs: number } | null;
+  /** One job per linked Telegram group. fanout_pending: the decision is saved, the jobs are still being queued (the backend sweep resumes it). */
+  notifications?: { state: 'fanout_pending' | 'outbox_saved' | 'no_groups'; groups: number; jobs: number } | null;
   action: 'publish' | 'reject';
   by: string;
   at: string;
   reason: string | null;
   alert_id: string | null;
   /** Present in live API; absent in mock mode. A saved decision is not proof of delivery. */
-  telegram?: { status: 'pending' | 'sent' | 'failed' | 'unknown'; message_id: number | null; error?: string | null } | null;
 }
 
 export interface DecisionRequest {
@@ -234,6 +233,18 @@ export interface OperatorAccess {
   activated_at: string | null;
 }
 
+/** A Telegram group that receives every published alert; its chat id stays on the server. */
+export interface TelegramGroup {
+  id: string;
+  title: string;
+  invite_url: string | null; // shown on the public join page; null = not listed there
+  linked_by: string | null;
+  linked_at: string | null;
+}
+
+/** One group on the public join page. */
+export interface JoinLink { title: string; invite_url: string }
+
 // ---------- day archive (backend asapify_engine/geo.py, engine_days) ----------
 
 /** Calendar mark of one archived WIB day. */
@@ -278,6 +289,11 @@ export interface Api {
   operatorAccess(): Promise<OperatorAccess[]>;
   grantOperator(email: string): Promise<OperatorAccess>;
   revokeOperator(email: string): Promise<void>;
+  telegramGroups(): Promise<TelegramGroup[]>;
+  linkTelegramGroup(): Promise<{ url: string; expires_in_seconds: number }>;
+  unlinkTelegramGroup(id: string): Promise<void>;
+  setTelegramInvite(id: string, inviteUrl: string | null): Promise<TelegramGroup>;
+  joinLinks(): Promise<JoinLink[]>; // public, no sign-in
 }
 
 export class ApiError extends Error {

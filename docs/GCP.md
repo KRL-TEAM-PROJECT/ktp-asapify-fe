@@ -1,9 +1,9 @@
 # Firebase Hosting + Google sign-in
 
-Live mode sends Firebase tokens to the Cloud Run API.
+Live mode sends an operator's Firebase token to the Cloud Run API; signed out, it reads the public endpoints.
 Mock mode stays available; live mode never reads the demo login from localStorage.
-Status, 13 October 2026: live at https://hack2skill-510921.web.app (project `hack2skill-510921`).
-Routine deploys go through GitHub Actions, not a laptop; see "Redeploy" below. Manual steps 1–5
+Status at the freeze, 15 October 2026: live at https://hack2skill-510921.web.app (project `hack2skill-510921`),
+`main` `b772bf9`. Routine deploys go through GitHub Actions, not a laptop; see "Deploy" below. Manual steps 1–5
 are only for a new project.
 
 1. Follow the backend setup in `ktp-asapify-be/docs/GCP.md`. The Firebase project id must match the backend.
@@ -38,25 +38,27 @@ npx firebase-tools deploy --only hosting --project "$ASAPIFY_PROJECT_ID"
 
 `firebase.json` rewrites `/api/**` to `asapify-api` in Jakarta before the SPA fallback.
 Make sure Cloud Run accepts public invokers at the transport layer and that **the API verifies the
-Firebase ID token on every `/operator/**`**. A Firebase token does not replace Cloud Run IAM;
+Firebase ID token on every `/operator/**`**. `/api/v1/public/**` is open by design and marked CDN-cacheable. A Firebase token does not replace Cloud Run IAM;
 without public transport, Hosting gets a 403 before the request reaches the app.
 
-5. The first sign-in creates the Firebase user, but app access is only granted after an admin
+5. The first sign-in creates the Firebase user, but operator access is only granted after an admin
 adds the custom claim `role=operator`. The admin checks the UID/email, then uses `tools/set_operator.py`
-from the BE repository; the user signs out and in again. No team email is allowed automatically.
+from the BE repository; the user signs out and in again. After that, operators add others by email in the Admin tab.
+No team email is allowed automatically.
 
 ## Checks
 
 - An old mock login never opens live-mode routes.
 - While the Firebase session restores, the page waits instead of rushing to the login page.
 - Operator requests send `Authorization: Bearer <ID token>`; the Firebase SDK refreshes the token.
-- Non-operator accounts get 403. Signing out and in again works on the Hosting domain.
-- Without pipeline data, the "data not available" message appears; never read it as safe data.
+- Signed out or as a non-operator: the map, region pages, Get alerts and About work read-only; `/admin` and
+  `/api-contract` send you to sign in.
+- Without engine data, the "data not available" message appears; never read it as safe data.
 - The region detail page and its `/regions/:id` deep link work; the MapLibre worker is served as JavaScript.
 
-Proven on the live project: Google sign-in, the `/api/**` rewrite to Cloud Run and refusal of access without
-sign-in. Not tested yet: the operator flow with real data, publishing and
-the alert in the Telegram group. The MapLibre chunk size warning predates this work; it stays lazily loaded.
+Proven on the live project: Google sign-in, the `/api/**` rewrite, live engine data on the
+map, the day player, the public read-only views and linking the Telegram group. Still to record: one published
+alert arriving in the group. The MapLibre chunk size warning stays: it is lazily loaded on the map route.
 
 ## Deploy
 
@@ -77,10 +79,11 @@ https://firebase.google.com/docs/auth/admin/custom-claims.
 
 ## Alerts in Telegram
 
-Alerts go to the team's Telegram group, nowhere else. An operator adds the bot to the group and pastes its invite
-link on the Regions page (Telegram groups panel); the ASAPify bot then posts every published alert there. The public
-**Get alerts** page (`/join`, no sign-in) shows a Join button for each group that has an invite link. Only operators
-sign in; any other account lands on `/join`. The backend side is in the BE repository's `docs/NOTIFICATIONS.md`.
+Alerts go to the team's Telegram group, nowhere else. In the **Admin** tab (Telegram groups), an operator gets a
+one-time `/start@<bot> <code>` message, sends it in the group (the bot answers "Linked."), and saves the group's
+invite link; the ASAPify bot then posts every published alert there. The public **Get alerts** page (`/join`, no
+sign-in) shows a Join button for each group that has an invite link. The group "ASAPify Notified" is linked; its
+invite link still has to be saved. The backend side is in the BE repository's `docs/NOTIFICATIONS.md`.
 
 `notification-sw.js` is the retired service worker of the old /notifications page (offline inbox and push). It now
 deletes its caches, unregisters itself and reloads open tabs, so no browser keeps an old cached build. Firebase
